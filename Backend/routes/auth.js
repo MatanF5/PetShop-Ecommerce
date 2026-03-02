@@ -26,27 +26,25 @@ router.post("/register", async (req, res) => {
 
 router.post('/login', async (req, res) => {
     try{
-        const user = await User.findOne(
-            {
-                userName: req.body.user_name
-            }
-        );
+        // Corrected field name to match UserSchema and used req.body.username
+        const user = await User.findOne({ username: req.body.username }); 
 
-        !user && res.status(401).json("Wrong User Name");
+        if (!user) {
+            // Generic message for security: avoid revealing if username or password is wrong
+            return res.status(401).json("Wrong username or password"); 
+        }
 
-        const hashedPassword = CryptoJS.AES.decrypt(
-            user.password,
-            process.env.PASS_SEC
-        );
+        // Decrypt the stored password
+        const bytes  = CryptoJS.AES.decrypt(user.password, process.env.PASS_SEC);
+        const originalPassword = bytes.toString(CryptoJS.enc.Utf8);
 
+        // Compare the decrypted password with the provided password
+        if(originalPassword !== req.body.password) {
+            // Generic message for security
+            return res.status(401).json("Wrong username or password"); 
+        }
 
-        const originalPassword = hashedPassword.toString(CryptoJS.enc.Utf8);
-
-        const inputPassword = req.body.password;
-        
-        originalPassword != inputPassword && 
-            res.status(401).json("Wrong Password");
-
+        // If passwords match, generate an access token
         const accessToken = jwt.sign(
         {
             id: user._id,
@@ -56,11 +54,14 @@ router.post('/login', async (req, res) => {
             {expiresIn:"300d"}
         );
   
+        // Exclude password from the response
         const { password, ...others } = user._doc;  
         res.status(200).json({...others, accessToken});
 
     }catch(err){
-        res.status(500).json(err);
+        console.error("Login error:", err); // Log the actual error for debugging
+        // Return a generic server error message
+        res.status(500).json("Internal server error during login");
     }
 
 });
